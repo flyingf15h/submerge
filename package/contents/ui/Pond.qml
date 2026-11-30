@@ -25,14 +25,16 @@ Item {
     property string player: ""
     property real textScale: 1.0
     property bool running: true
-    // 0 = every screen refresh. The desktop only animates on AC, so it runs at the refresh rate;
-    // the sign-in screen caps it.
-    property real maxFps: 0
-    property bool lowPower: false       // on battery: no live sensors, clock updated once a minute
+    property int fps: 20
+    property int lowFps: 10
+    property bool lowPower: false
+    property bool usingBattery: false
     property bool lockScreen: false
-    // follow the cursor (specimen box, ripples); off on battery, where the pond is still anyway
-    property bool trackCursor: true
+    property real bottomInset: 0
+    readonly property int liveFps: lowPower ? Math.min(fps, lowFps) : fps
     readonly property bool pointerInside: mouseX > -9000
+    property bool cursorWake: false
+    Timer { id: cursorWakeTimer; interval: 5000; onTriggered: pond.cursorWake = false }
 
     readonly property url img: Qt.resolvedUrl("../images/")
     readonly property url shaders: Qt.resolvedUrl("../shaders/")
@@ -103,11 +105,12 @@ Item {
     readonly property real lightY: -height * 0.4
 
     // ---- real ripples: a damped wave equation on a height field covering the screen ----
-    // below 20 fps a half-resolution field keeps the ripples at full speed: each step moves a wave
-    // twice as far, so 30 steps a second (three per frame at 10 fps) are enough
-    readonly property bool coarseSim: maxFps > 0 && maxFps < 20
+    // Use a half-resolution field at low rates. Key this to the configured caps rather
+    // than cursor/focus changes so waking the pond does not reset the ripple texture.
+    readonly property bool coarseSim: fps < 20 || (lowFps < 20 && usingBattery && !lockScreen)
     readonly property int simW: coarseSim ? 256 : 512
-    readonly property real simRate: coarseSim ? 30 : 60
+    readonly property real simRate: coarseSim ? 20 : 40
+    onSimRateChanged: simAcc = 0
     readonly property int simH: Math.max(32, Math.round(simW * height / Math.max(1, width)))
     property var pendingDrops: []
     function drop(px, py, radius, strength, delay) {
@@ -125,7 +128,7 @@ Item {
         blending: false
         property variant prev: simSrc
         property vector2d texel: Qt.vector2d(1 / pond.simW, 1 / pond.simH)
-        property real damping: pond.coarseSim ? 0.95 : 0.975   // the same fade per second
+        property real damping: pond.coarseSim ? 0.962 : 0.981   // the same fade per second
         property real steps: 1
         property real simAspect: pond.width / Math.max(1, pond.height)
         property vector4d drop0: Qt.vector4d(0, 0, 0, 0)
@@ -184,12 +187,17 @@ Item {
         onTriggered: pond.drop(pond.width * 0.82 + Math.random() * 6, pond.height * 0.2 + Math.random() * 6, 0.006, 0.07)
     }
 
-    FrameTicker {
+    Timer {
         running: pond.running && pond.visible
-        maxFps: pond.maxFps
+        interval: Math.round(1000 / pond.liveFps)
+        repeat: true
+        property double last: 0
         property real fgAccum: 0
+        onRunningChanged: { last = 0; fgAccum = 0; }
         onTriggered: {
-            const dt = Math.min(frameTime, 0.05);
+            const now = Date.now();
+            const dt = last ? Math.min((now - last) / 1000, Math.max(0.1, interval / 1000)) : interval / 1000;
+            last = now;
             pond.t += dt;
             if (pond.ripples) pond.simTick(dt);
             for (let i = 0; i < fishRep.count; i++) { const it = fishRep.itemAt(i); if (it) it.step(dt); }
@@ -208,10 +216,9 @@ Item {
                     }
                 }
             }
-            // The big blurry fish are slow and soft, so 30 updates a second is plenty. Each update
-            // re-renders them and their blur, so this skips most of that work at 144 Hz.
+            // The big blurry fish only need about 15 updates a second.
             fgAccum += dt;
-            if (fgAccum >= 1 / 30) {
+            if (fgAccum >= 1 / 15) {
                 for (let i = 0; i < fgRep.count; i++) { const it = fgRep.itemAt(i); if (it) it.step(fgAccum); }
                 // keeping their distance from each other can run at the same rate
                 for (let i = 0; i < fgRep.count; i++) {
@@ -253,6 +260,8 @@ Item {
             id: floorView
             anchors.fill: parent
             layer.enabled: true
+            layer.textureSize: Qt.size(Math.max(1, Math.round(width * 0.6)), Math.max(1, Math.round(height * 0.6)))
+            layer.smooth: true
             layer.effect: ShaderEffect {
                 property variant sim: simSrc
                 property vector2d simTexel: Qt.vector2d(1 / pond.simW, 1 / pond.simH)
@@ -473,6 +482,7 @@ Item {
         Cyber {
             id: cyber
             anchors.fill: parent
+            anchors.bottomMargin: pond.bottomInset
             visible: pond.hud
             fishItems: fishRep
             fgItems: fgRep
@@ -486,13 +496,14 @@ Item {
         Hud {
             id: hud
             anchors.fill: parent
+            anchors.bottomMargin: pond.bottomInset
             visible: pond.hud
             title: pond.title
             player: pond.player
             textScale: pond.textScale
             running: pond.running
-            // a paused pond (battery, covered, or the screen not in use) only updates once a minute
-            lowPower: pond.lowPower || !pond.running
+            lowPower: pond.lowPower
+            usingBattery: pond.usingBattery
             lockScreen: pond.lockScreen
             t: pond.t
             mouseX: pond.mouseX
@@ -593,7 +604,6 @@ Item {
     Window.onWindowChanged: attachCursor()
     // a handler whose item already went away with the window shows up as an error, not an object
     Component.onDestruction: cursorHandlers.forEach(h => { if (h && typeof h.destroy === "function") h.destroy(); })
-    onTrackCursorChanged: if (!trackCursor) { mouseX = -9999; mouseY = -9999; }
     Timer {
         property int tries: 0
         interval: 2000; repeat: true; running: tries < 5
@@ -602,21 +612,25 @@ Item {
     Component {
         id: cursorComponent
         HoverHandler {
-            // disabled handlers get no events at all, so on battery the cursor costs nothing
-            enabled: pond.trackCursor
             property real lx: 0
             property real ly: 0
             property real lt: 0
             onPointChanged: {
                 const p = pond.mapFromItem(null, point.scenePosition.x, point.scenePosition.y);
                 if (p.x < 0 || p.y < 0 || p.x > pond.width || p.y > pond.height) { pond.mouseX = pond.mouseY = -9999; return; }
+                pond.cursorWake = true;
+                cursorWakeTimer.restart();
                 const now = Date.now();
                 const v = Math.sqrt((p.x - lx) ** 2 + (p.y - ly) ** 2) / (Math.max(1, now - lt) / 1000);
                 if (pond.running && v > 700 && now - lt < 200 && Math.random() < 0.12) pond.drop(p.x, p.y, 0.008, 0.07);
                 lx = p.x; ly = p.y; lt = now;
                 pond.mouseX = p.x; pond.mouseY = p.y;
             }
-            onHoveredChanged: if (!hovered) { pond.mouseX = -9999; pond.mouseY = -9999; }
+            onHoveredChanged: if (!hovered) {
+                pond.mouseX = -9999;
+                pond.mouseY = -9999;
+                pond.cursorWake = false;
+            }
         }
     }
 }

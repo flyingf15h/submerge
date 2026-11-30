@@ -16,11 +16,12 @@ Item {
     property real mouseY: -9999
     property real textScale: 1
     property bool running: true
-    property bool lowPower: false   // sensors and clock update once a minute (set while paused)
+    property bool lowPower: false
+    property bool usingBattery: false
     // the lock screen draws its own unlock prompt in the middle, so the HUD moves to a centred
     // layout above and below it instead of the left column
     property bool lockScreen: false
-    readonly property int slow: lowPower ? 60000 : 1
+    readonly property int slow: !running ? 60000 : lowPower ? 5000 : 1
 
     // grow the HUD on physically small screens: sized only by pixel height, a 14" laptop draws
     // it at the same fraction of the screen as a 27" monitor, which makes the text tiny.
@@ -48,10 +49,10 @@ Item {
         interval: 1000; running: hud.visible; repeat: true; triggeredOnStart: true
         onTriggered: {
             hud.now = new Date();
-            interval = hud.lowPower ? (60 - hud.now.getSeconds()) * 1000 + 50 : 1000;
+            interval = !hud.running ? (60 - hud.now.getSeconds()) * 1000 + 50 : 1000;
         }
     }
-    onLowPowerChanged: clock.restart()
+    onRunningChanged: if (visible) clock.restart()
 
     // ---- live system sensors ----
     // No GPU load sensor: with an NVIDIA dGPU it runs `nvidia-smi dmon`, which keeps the dGPU
@@ -60,6 +61,7 @@ Item {
     Sensors.Sensor { id: cpu; sensorId: "cpu/all/usage"; updateRateLimit: Math.max(1500, hud.slow) }
     Sensors.Sensor { id: mem; sensorId: "memory/physical/usedPercent"; updateRateLimit: Math.max(2000, hud.slow) }
     Sensors.Sensor { id: down; sensorId: "network/all/download"; updateRateLimit: Math.max(1500, hud.slow) }
+    Sensors.Sensor { id: disk; enabled: !hud.lockScreen; sensorId: "disk/all/usedPercent"; updateRateLimit: Math.max(10000, hud.slow) }
     Sensors.Sensor { id: up; enabled: !hud.lockScreen; sensorId: "network/all/upload"; updateRateLimit: Math.max(1500, hud.slow) }
     Sensors.Sensor { id: uptime; enabled: !hud.lockScreen; sensorId: "os/system/uptime"; updateRateLimit: Math.max(30000, hud.slow) }
     Sensors.Sensor { id: host; sensorId: "os/system/hostname" }
@@ -152,7 +154,9 @@ Item {
     property string batteryDir: ""
     property bool probed: false
     readonly property string probeCmd: "for d in /sys/bus/pci/devices/*; do read c < $d/class; case $c in 0x03*) read v < $d/vendor; b=1; { read b < $d/boot_vga; } 2>/dev/null; "
-        + "if [ \"$b\" = 0 ]; then echo gpu $d/power/runtime_status $v; else for f in $d/drm/card*/gt/gt0/rc6_residency_ms; do [ -r \"$f\" ] && echo igpu rc6 $f $v; done; [ -r $d/gpu_busy_percent ] && echo igpu busy $d/gpu_busy_percent $v; fi;; esac; done; "
+        + "if [ \"$b\" = 0 ]; then echo gpu $d/power/runtime_status $v; else for f in $d/drm/card*/gt/gt0/rc6_residency_ms; do [ -r \"$f\" ] && echo igpu rc6 $f $v; done; "
+        + "for g in $d/tile*/gt*/gtidle; do [ -r \"$g/name\" ] || continue; read n < \"$g/name\"; case $n in *-rc) [ -r \"$g/idle_residency_ms\" ] && echo igpu rc6 $g/idle_residency_ms $v;; esac; done; "
+        + "[ -r $d/gpu_busy_percent ] && echo igpu busy $d/gpu_busy_percent $v; fi;; esac; done; "
         + "for b in /sys/class/power_supply/*; do read t < $b/type; [ \"$t\" = Battery ] && echo bat $b && break; done; command -v nvidia-smi >/dev/null && echo nvsmi; true"
     // prints "<dGPU runtime status or -> <power uW> <energy uWh> <full uWh> <iGPU counter or ->";
     // some batteries only report current and charge, so it falls back to multiplying those by
@@ -197,7 +201,7 @@ Item {
         engine: "executable"
         connectedSources: hud.visible && hud.powerCmd ? [hud.powerCmd] : []
         // while paused the HUD only needs to be roughly current
-        interval: hud.lowPower ? 15000 : 2000
+        interval: !hud.running || hud.usingBattery ? 15000 : Math.max(2000, hud.slow)
         onNewData: {
             const w = (data.stdout || "").trim().split(" ");
             hud.dgpuAwake = w[0] === "active";
@@ -228,7 +232,7 @@ Item {
     // an otherwise idle card can always power down before the next one.
     PlasmaCore.DataSource {
         engine: "executable"
-        connectedSources: hud.visible && !hud.lockScreen && !hud.lowPower && hud.dgpuAwake && hud.hasNvidiaSmi
+        connectedSources: hud.visible && !hud.lockScreen && hud.running && !hud.usingBattery && !hud.lowPower && hud.dgpuAwake && hud.hasNvidiaSmi
                           && hud.dgpuVendor === "0x10de" ? [hud.nvidiaCmd] : []
         interval: 30000
         onNewData: hud.dgpuPct = hud.dgpuAwake ? hud.pct(Number((data.stdout || "").trim())) : 0
@@ -245,7 +249,7 @@ Item {
         // the lock screen layout doesn't show the top apps, so don't look them up there
         connectedSources: hud.visible && hud.running && !hud.lockScreen ? [hud.cpuCmd, hud.memCmd] : []
         // top and ps walk every process, so don't run them often
-        interval: 10000
+        interval: hud.lowPower ? 30000 : 10000
         onNewData: {
             const source = sourceName;
             const name = (data.stdout || "").trim().split(/\s+/).slice(1).join(" ").toUpperCase().slice(0, 16);
@@ -276,6 +280,7 @@ Item {
         }
         case "MEMORY":  return { sub: hud.topMem ? "TOP: " + hud.topMem : "PHYSICAL RAM", v: Math.round(pct(mem.value)) + "%", f: pct(mem.value) / 100 };
         case "NETWORK": return { sub: "DOWN / UPLINK", v: "↓ " + rate(down.value), v2: "↑ " + rate(up.value), f: Math.min(1, (down.value || 0) / 5242880) };
+        case "STORAGE": return { sub: "DISK USED", v: Math.round(pct(disk.value)) + "%", f: pct(disk.value) / 100 };
         default:        return { sub: hud.batteryState + (hud.powerText ? "  ·  " + hud.powerText : ""), v: Math.round(hud.batteryPct) + "%", f: hud.batteryPct / 100 };
         }
     }
@@ -373,7 +378,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 3 * hud.u
                 Mono { text: Qt.formatDateTime(hud.now, "ddd dd MMM yyyy").toUpperCase(); font.pixelSize: 11 * hud.u }
-                Mono { text: (hud.lowPower ? "" : ":" + Qt.formatDateTime(hud.now, "ss") + "   ") + "UP " + hud.span(uptime.value); font.pixelSize: 10 * hud.u; opacity: 0.9 }
+                Mono { text: (!hud.running ? "" : ":" + Qt.formatDateTime(hud.now, "ss") + "   ") + "UP " + hud.span(uptime.value); font.pixelSize: 10 * hud.u; opacity: 0.9 }
             }
         }
         Item { width: 1; height: 30 * hud.u }
@@ -383,7 +388,7 @@ Item {
             id: rows
             // Qt 5 drops functions from array models, so each row looks its values up by name
             // (no rows at all on the lock screen, which has its own layout)
-            model: hud.lockScreen ? [] : ["CPU"].concat(hud.hasGpu ? ["GPU"] : [], ["MEMORY", "NETWORK"],
+            model: hud.lockScreen ? [] : ["CPU"].concat(hud.hasGpu ? ["GPU"] : [], ["MEMORY", "NETWORK", "STORAGE"],
                                                        hud.hasBattery ? ["BATTERY"] : [])
             Item {
                 id: row
@@ -639,7 +644,7 @@ Item {
                 }
                 Mono {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: Qt.formatDateTime(hud.now, "dddd dd MMMM").toUpperCase() + (hud.lowPower ? "" : "   ·   :" + Qt.formatDateTime(hud.now, "ss"))
+                    text: Qt.formatDateTime(hud.now, "dddd dd MMMM").toUpperCase() + (!hud.running ? "" : "   ·   :" + Qt.formatDateTime(hud.now, "ss"))
                     font.pixelSize: 12 * hud.u
                     font.letterSpacing: 6 * hud.u
                     leftPadding: font.letterSpacing

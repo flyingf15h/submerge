@@ -38,6 +38,7 @@ What's in it:
 - Real ripples from a small water simulation, from drips, rising fish and your cursor
 - Two or three big blurry koi drifting past the glass with a slight glitch
 - A HUD with a big clock and live CPU, GPU, memory, network and storage readouts, including which app is using the most CPU and memory
+- Adjustable 20 and 10 fps defaults, a still frame while using windows on battery, and optional manual and per-screen pause controls
 - A specimen box that locks onto whichever fish is closest to your cursor, with its koi variety, heading and depth
 - Tank conditions (temperature, pH, oxygen, flow) that change every time you boot, and change which koi varieties show up the most
 
@@ -46,6 +47,8 @@ Everything can be turned off or tuned in the wallpaper settings: number of fish,
 Needs Plasma 5. For the full look, also grab the Submerge global theme, Plasma style and colour scheme.
 
 Fish artwork by MossyFish, licensed CC BY-NC-SA 4.0. Code is GPLv3. Source: https://github.com/flyingf15h/submerge
+
+**Changelog (2.0):** Adds adjustable frame rates, cursor wake on battery, storage usage, and room for the bottom panel. The lock screen uses the normal frame rate even on battery.
 
 **Changelog (1.8):** Version numbers now match the Plasma 6 releases. Koi swim more like real fish: turns bend the whole body in one smooth curve, a wave runs down the body, and the tail and fins trail, sweep back and flutter. The big blurry fish turn gently. Soft patches of golden sun and shade drift through the water, the colour varies a little from place to place, and the top of the screen is no longer washed out grey. The lock screen says when the laptop is charging or plugged in. Slightly less work per frame.
 
@@ -121,6 +124,8 @@ Or download submerge-2.0-plasma5.tar.gz from this page and run ./install.sh --ap
 everything in one go. The download also has an optional sign-in screen.
 
 Fish artwork by MossyFish, licensed CC BY-NC-SA 4.0. Code is GPLv3.
+
+**Changelog (2.0):** Includes the new wallpaper performance controls and HUD, and configures the centred lock-screen clock when applying the all-in-one download.
 
 **Changelog (1.8):** Version numbers now match the Plasma 6 releases. Includes wallpaper 1.8: more natural swimming, sun and shade in the water, and the lock screen shows when the laptop is charging or plugged in.
 

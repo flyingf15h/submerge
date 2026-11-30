@@ -1,7 +1,9 @@
-#version 120
+#ifdef GL_ES
+precision highp float;
+#endif
 // Digital-glitch treatment for the out-of-focus foreground fish: RGB channels drift apart,
 // faint scanlines run through them, and every so often a few horizontal bands jump sideways.
-varying vec2 qt_TexCoord0;
+varying highp vec2 qt_TexCoord0;
 uniform mat4 qt_Matrix;
 uniform float qt_Opacity;
 uniform float time;

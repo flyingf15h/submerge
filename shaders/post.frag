@@ -1,6 +1,8 @@
-#version 120
+#ifdef GL_ES
+precision highp float;
+#endif
 // Late-night PS2 loading screen grade: chromatic fringing, crushed blacks, grain, faint scanlines.
-varying vec2 qt_TexCoord0;
+varying highp vec2 qt_TexCoord0;
 uniform mat4 qt_Matrix;
 uniform float qt_Opacity;
 uniform float time;

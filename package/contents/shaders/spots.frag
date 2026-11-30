@@ -1,10 +1,12 @@
-#version 120
+#ifdef GL_ES
+precision highp float;
+#endif
 // Occasional patches of sun and shade drifting through the water, like clouds passing over a
 // pond. Each patch slowly swells in, wanders, and fades away again. Both are kept faint: a sun
 // patch partly covers the blue with gold (adding yellow on top of blue would only wash it out to
 // grey) and a shade patch darkens what's below. They get the same glitch treatment as the blurry
 // foreground fish: a slight RGB split, faint scanlines, and now and then bands jumping sideways.
-varying vec2 qt_TexCoord0;
+varying highp vec2 qt_TexCoord0;
 uniform float qt_Opacity;
 uniform float time;
 uniform float aspect;

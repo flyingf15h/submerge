@@ -10,7 +10,18 @@ Item {
     readonly property var cfg: wallpaper.configuration
     readonly property rect screenRect: Qt.rect(root.Screen.virtualX, root.Screen.virtualY, root.Screen.width, root.Screen.height)
 
-    // ---- on battery: hold a still frame ----
+    // The wallpaper is parented to the desktop containment via a WallpaperInterface.
+    // Its availableScreenRect is local to this screen and excludes panels.
+    readonly property rect workArea: {
+        if (!cfg.LockScreen) {
+            for (let item = root.parent; item; item = item.parent) {
+                if (item.availableScreenRect !== undefined) return item.availableScreenRect;
+            }
+        }
+        return Qt.rect(0, 0, root.width, root.height);
+    }
+
+    // ---- battery state ----
     PlasmaCore.DataSource {
         id: power
         engine: "powermanagement"
@@ -27,8 +38,9 @@ Item {
     property var battery: ({})
     property var acPlugged
     readonly property bool usingBattery: !!battery["Has Battery"] && (battery["State"] === "Discharging" || acPlugged === false)
-    // on battery the pond either holds a still frame or keeps swimming at 15 fps
-    readonly property bool lowPower: usingBattery && cfg.PauseOnBattery && !cfg.LockScreen
+    readonly property bool unfocused: !desktopFocused && !showDesktop.showingDesktop && !pond.cursorWake
+    readonly property bool batteryHold: usingBattery && (cfg.PauseOnBattery
+                                         || (cfg.FreezeOnBattery && tasks.count > 0 && unfocused))
 
     // ---- which screens are worth animating ----
     // A maximized or fullscreen window covers the whole pond on its screen, so that screen holds a
@@ -128,14 +140,14 @@ Item {
         title: cfg.Title
         player: cfg.Player
         textScale: cfg.TextScale / 100
-        // the screen's refresh rate on AC, 15 fps on battery (same visuals); the lock screen keeps
-        // full rate so the swim cycle stays smooth
-        maxFps: root.usingBattery && !cfg.LockScreen ? 15 : 0
-        // the HUD's sensors and clock slow down on battery either way
-        lowPower: root.usingBattery && !cfg.LockScreen
+        bottomInset: root.workArea.height > 0 ? Math.max(0, root.height - root.workArea.y - root.workArea.height) : 0
+        fps: cfg.FrameRate
+        lowPower: !cfg.LockScreen && ((cfg.SlowOnBattery && root.usingBattery)
+                                     || (cfg.SlowWhenUnfocused && root.unfocused))
+        lowFps: cfg.LowFrameRate
+        usingBattery: root.usingBattery
         lockScreen: cfg.LockScreen
-        trackCursor: !root.usingBattery
-        running: root.visible && !root.lowPower && !cfg.Paused
-                 && (cfg.LockScreen || (root.inUse && !(root.covered && cfg.PauseWhenCovered)))
+        running: root.visible && !cfg.Paused && (cfg.LockScreen
+                 || (!root.batteryHold && root.inUse && !(root.covered && cfg.PauseWhenCovered)))
     }
 }

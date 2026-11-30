@@ -1,6 +1,8 @@
-#version 120
+#ifdef GL_ES
+precision highp float;
+#endif
 // A rounded rock sitting on the floor, lit from the surface.
-varying vec2 qt_TexCoord0;
+varying highp vec2 qt_TexCoord0;
 uniform mat4 qt_Matrix;
 uniform float qt_Opacity;
 uniform float seed;

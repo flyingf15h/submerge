@@ -1,8 +1,10 @@
-#version 120
+#ifdef GL_ES
+precision highp float;
+#endif
 // Light coming through the rippling surface, strongest along the top of the screen where the
 // tank lights are: a moving network of bright caustic lines that fades out further down.
 // Drawn additively (alpha 0), inside the refracted floor so the real ripples bend it too.
-varying vec2 qt_TexCoord0;
+varying highp vec2 qt_TexCoord0;
 uniform mat4 qt_Matrix;
 uniform float qt_Opacity;
 uniform float time;

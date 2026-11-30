@@ -1,7 +1,10 @@
-#version 120
+#ifdef GL_ES
+#extension GL_OES_standard_derivatives : enable
+precision highp float;
+#endif
 // The tank seen through the front glass: the water surface from below along the top,
 // the pebble floor receding into fog along the bottom, the back of the tank in between.
-varying vec2 qt_TexCoord0;
+varying highp vec2 qt_TexCoord0;
 uniform mat4 qt_Matrix;
 uniform float qt_Opacity;
 uniform float time;

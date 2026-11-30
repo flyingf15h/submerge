@@ -1,7 +1,9 @@
-#version 120
+#ifdef GL_ES
+precision highp float;
+#endif
 // Real ripples on the pond: a height field from sim.frag bends the view of the floor underneath
 // (refraction) and focuses light into bright moving rings (caustics), like light through a real surface.
-varying vec2 qt_TexCoord0;
+varying highp vec2 qt_TexCoord0;
 uniform mat4 qt_Matrix;
 uniform float qt_Opacity;
 uniform vec2 simTexel;

@@ -1,8 +1,9 @@
-#version 120
+#ifdef GL_ES
+precision highp float;
+#endif
 // One to three steps of a damped wave equation on a height field. R = height now, G = height last
-// step. The simulation runs at 60 steps a second; with the frame rate capped at 30 or 20 each
-// update does two or three steps at once so the ripples keep the same speed.
-varying vec2 qt_TexCoord0;
+// step. At low frame rates each update can do two or three steps at once to keep the water moving.
+varying highp vec2 qt_TexCoord0;
 uniform mat4 qt_Matrix;
 uniform float qt_Opacity;
 uniform vec2 texel;

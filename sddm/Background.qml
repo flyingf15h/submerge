@@ -35,7 +35,8 @@ FocusScope {
         id: pond
         anchors.fill: parent
         hud: false
-        maxFps: 10
+        lockScreen: true
+        fps: 15
         // there's no ksystemstats before login to read the boot time from, so roll the tank
         // conditions from the date instead of waiting for the sensor to time out
         Component.onCompleted: rollConditions(Math.floor(Date.now() / 86400000))

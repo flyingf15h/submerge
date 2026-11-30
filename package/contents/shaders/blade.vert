@@ -1,8 +1,10 @@
-#version 120
+#ifdef GL_ES
+precision highp float;
+#endif
 // One plant blade, anchored at the bottom edge, swaying more toward the tip.
 attribute vec4 qt_Vertex;
 attribute vec2 qt_MultiTexCoord0;
-varying vec2 qt_TexCoord0;
+varying highp vec2 qt_TexCoord0;
 uniform mat4 qt_Matrix;
 uniform float qt_Opacity;
 uniform float time;

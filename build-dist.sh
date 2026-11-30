@@ -51,9 +51,21 @@ cp fonts/*.ttf "$D/fonts/submerge/"
 fc-cache -f "$D/fonts/submerge" >/dev/null 2>&1 || true
 echo "Submerge installed."
 if [ "${1:-}" = "--apply" ]; then
-    plasma-apply-lookandfeel -a org.submerge.desktop
-    plasma-apply-desktoptheme submerge
-    plasma-apply-colorscheme Submerge
+    # The Plasma apply tools can refuse to set a theme that is already selected.
+    # On upgrades, skip those calls so the lock-screen settings still get applied.
+    if [ "$(kreadconfig5 --file kdeglobals --group KDE --key LookAndFeelPackage)" != org.submerge.desktop ]; then
+        plasma-apply-lookandfeel -a org.submerge.desktop
+    fi
+    if [ "$(kreadconfig5 --file plasmarc --group Theme --key name)" != submerge ]; then
+        plasma-apply-desktoptheme submerge
+    fi
+    if [ "$(kreadconfig5 --file kdeglobals --group General --key ColorScheme)" != Submerge ]; then
+        plasma-apply-colorscheme Submerge
+    fi
+    # Use the pond's clock on the idle lock screen.
+    kwriteconfig5 --file kscreenlockerrc --group Greeter --key WallpaperPlugin org.submerge.wallpaper
+    kwriteconfig5 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.submerge.wallpaper --group General --key LockScreen true
+    kwriteconfig5 --file kscreenlockerrc --group Greeter --group LnF --group General --key alwaysShowClock false
     echo "Applied. If the wallpaper doesn't switch, pick 'Submerge' under Desktop Wallpaper settings."
 else
     echo "Apply it in System Settings > Colours & Themes > Global Theme > Submerge,"
