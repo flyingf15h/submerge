@@ -42,9 +42,17 @@ cp fonts/*.ttf "$D/fonts/submerge/"
 fc-cache -f "$D/fonts/submerge" >/dev/null 2>&1 || true
 echo "Submerge installed."
 if [ "${1:-}" = "--apply" ]; then
-    plasma-apply-lookandfeel -a org.submerge.desktop
-    plasma-apply-desktoptheme submerge
-    plasma-apply-colorscheme Submerge
+    # the apply tools exit with an error when the theme is already selected, which would stop
+    # an upgrade here before the lock screen settings below
+    if [ "$(kreadconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage)" != org.submerge.desktop ]; then
+        plasma-apply-lookandfeel -a org.submerge.desktop
+    fi
+    if [ "$(kreadconfig6 --file plasmarc --group Theme --key name)" != submerge ]; then
+        plasma-apply-desktoptheme submerge
+    fi
+    if [ "$(kreadconfig6 --file kdeglobals --group General --key ColorScheme)" != Submerge ]; then
+        plasma-apply-colorscheme Submerge
+    fi
     # the pond on the lock screen too, with its own centred clock in place of Plasma's
     kwriteconfig6 --file kscreenlockerrc --group Greeter --key WallpaperPlugin org.submerge.wallpaper
     kwriteconfig6 --file kscreenlockerrc --group Greeter --group Wallpaper --group org.submerge.wallpaper --group General --key LockScreen true
